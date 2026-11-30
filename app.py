@@ -116,7 +116,15 @@ def search_city(city):
             "City not found. Please check the city name."
         )
 
-    return locations[0]
+    for location in locations:
+    if (
+        location.get("name", "").lower() == city.lower()
+        and location.get("admin1", "").lower() == "madhya pradesh"
+        and location.get("country", "").lower() == "india"
+    ):
+        return location
+
+raise ValueError("City not found. Please check the city name.")
 
 
 # --------------------------------
