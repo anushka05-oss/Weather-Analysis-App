@@ -80,7 +80,6 @@ def get_wind_direction(degrees):
     ]
 
     index = round(float(degrees) / 22.5) % 16
-
     return directions[index]
 
 
@@ -97,7 +96,7 @@ def search_city(city):
 
     params = {
         "name": city_query,
-        "count": 10,
+        "count": 20,
         "language": "en",
         "format": "json"
     }
@@ -110,12 +109,12 @@ def search_city(city):
 
     response.raise_for_status()
 
-    result = response.json()
-    locations = result.get("results", [])
+    locations = response.json().get("results", [])
 
     if not locations:
-        raise ValueError("City not found. Please check the city name.")
+        raise ValueError("City not found.")
 
+    # Prefer exact city name
     exact_matches = [
         loc for loc in locations
         if loc.get("name", "").casefold() == city_query.casefold()
@@ -123,6 +122,19 @@ def search_city(city):
 
     candidates = exact_matches if exact_matches else locations
 
+    # If the user enters only Dhar, prefer Madhya Pradesh, India
+    if city_query.casefold() == "dhar" and len(city_parts) == 1:
+
+        dhar_matches = [
+            loc for loc in candidates
+            if loc.get("admin1", "").casefold() == "madhya pradesh"
+            and loc.get("country", "").casefold() == "india"
+        ]
+
+        if dhar_matches:
+            return dhar_matches[0]
+
+    # Filter by state or country if provided
     for part in city_parts[1:]:
 
         matches = [
@@ -252,6 +264,7 @@ with st.form("weather_search"):
     with col2:
         st.write("")
         st.write("")
+
         search_button = st.form_submit_button(
             "🔍 Search Weather",
             use_container_width=True
@@ -272,7 +285,7 @@ if search_button:
 
         try:
 
-            with st.spinner("Fetching live weather data..."):
+            with st.spinner("Fetching weather data..."):
 
                 location = search_city(city_name)
 
@@ -311,7 +324,6 @@ if search_button:
 # --------------------------------
 
 if "weather_error" in st.session_state:
-
     st.error(st.session_state["weather_error"])
 
 
@@ -329,8 +341,6 @@ if "weather_result" in st.session_state:
     current = weather["current"]
 
     st.divider()
-
-    # Location information
 
     location_name = location.get("name", "Unknown")
     state_name = location.get("admin1", "")
@@ -350,8 +360,6 @@ if "weather_result" in st.session_state:
         "Local weather time: " + current["time"]
     )
 
-    # Weather condition
-
     weather_code = current["weather_code"]
 
     description = get_weather_description(weather_code)
@@ -361,9 +369,7 @@ if "weather_result" in st.session_state:
         f"## {icon} {description}"
     )
 
-    # --------------------------------
     # CURRENT WEATHER METRICS
-    # --------------------------------
 
     st.subheader("Current Weather")
 
@@ -422,9 +428,7 @@ if "weather_result" in st.session_state:
 
     st.divider()
 
-    # --------------------------------
     # HOURLY WEATHER
-    # --------------------------------
 
     st.subheader("⏰ Next 24 Hours")
 
@@ -464,9 +468,7 @@ if "weather_result" in st.session_state:
 
     st.divider()
 
-    # --------------------------------
     # 7 DAY FORECAST
-    # --------------------------------
 
     st.subheader("📅 7-Day Weather Forecast")
 
