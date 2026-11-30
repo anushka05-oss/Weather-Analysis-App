@@ -4,20 +4,20 @@ import requests
 import pandas as pd
 
 
-# --------------------------------
+# ==========================================
 # 1. APP CONFIGURATION
-# --------------------------------
+# ==========================================
 
 st.set_page_config(
-    page_title="Live Weather Dashboard",
+    page_title="Weather Insights Dashboard",
     page_icon="🌦️",
     layout="wide"
 )
 
 
-# --------------------------------
-# 2. WEATHER CONDITION CODES
-# --------------------------------
+# ==========================================
+# 2. WEATHER CODES
+# ==========================================
 
 WEATHER_CODES = {
     0: "Clear Sky",
@@ -83,19 +83,32 @@ def get_wind_direction(degrees):
     return directions[index]
 
 
-# --------------------------------
-# 3. SEARCH CITY
-# --------------------------------
+# ==========================================
+# 3. CITY SEARCH
+# ==========================================
 
 def search_city(city):
 
+    city_parts = [part.strip() for part in city.split(",")]
+    city_query = city_parts[0].casefold()
+
+    # Special fixed location for Dhar, Madhya Pradesh
+    if city_query == "dhar":
+
+        return {
+            "name": "Dhar",
+            "latitude": 22.6013,
+            "longitude": 75.3025,
+            "admin1": "Madhya Pradesh",
+            "country": "India",
+            "country_code": "IN"
+        }
+
+    # Normal city search for other cities
     url = "https://geocoding-api.open-meteo.com/v1/search"
 
-    city_parts = [part.strip() for part in city.split(",")]
-    city_query = city_parts[0]
-
     params = {
-        "name": city_query,
+        "name": city_parts[0],
         "count": 20,
         "language": "en",
         "format": "json"
@@ -115,24 +128,13 @@ def search_city(city):
         raise ValueError("City not found.")
 
     # Prefer exact city name
-    exact_matches = [
+    candidates = [
         loc for loc in locations
-        if loc.get("name", "").casefold() == city_query.casefold()
+        if loc.get("name", "").casefold() == city_query
     ]
 
-    candidates = exact_matches if exact_matches else locations
-
-    # If the user enters only Dhar, prefer Madhya Pradesh, India
-    if city_query.casefold() == "dhar" and len(city_parts) == 1:
-
-        dhar_matches = [
-            loc for loc in candidates
-            if loc.get("admin1", "").casefold() == "madhya pradesh"
-            and loc.get("country", "").casefold() == "india"
-        ]
-
-        if dhar_matches:
-            return dhar_matches[0]
+    if not candidates:
+        candidates = locations
 
     # Filter by state or country if provided
     for part in city_parts[1:]:
@@ -145,15 +147,19 @@ def search_city(city):
             ]
         ]
 
-        if matches:
-            candidates = matches
+        if not matches:
+            raise ValueError(
+                f"Could not find {city}."
+            )
+
+        candidates = matches
 
     return candidates[0]
 
 
-# --------------------------------
+# ==========================================
 # 4. FETCH WEATHER DATA
-# --------------------------------
+# ==========================================
 
 def fetch_weather(latitude, longitude):
 
@@ -208,9 +214,9 @@ def fetch_weather(latitude, longitude):
     return response.json()
 
 
-# --------------------------------
+# ==========================================
 # 5. DASHBOARD DESIGN
-# --------------------------------
+# ==========================================
 
 st.markdown("""
 <style>
@@ -235,21 +241,21 @@ st.markdown("""
 
 
 st.markdown(
-    '<div class="title">🌦️ Live Weather Dashboard</div>',
+    '<div class="title">🌦️ Weather Insights Dashboard</div>',
     unsafe_allow_html=True
 )
 
 st.markdown(
-    '<div class="subtitle">Check current weather and forecasts for cities worldwide.</div>',
+    '<div class="subtitle">Live weather, hourly updates and 7-day forecasts for cities worldwide.</div>',
     unsafe_allow_html=True
 )
 
 st.write("")
 
 
-# --------------------------------
+# ==========================================
 # 6. CITY INPUT
-# --------------------------------
+# ==========================================
 
 with st.form("weather_search"):
 
@@ -258,7 +264,7 @@ with st.form("weather_search"):
     with col1:
         city_name = st.text_input(
             "Enter City Name",
-            placeholder="Example: Indore, Mumbai, Delhi, London"
+            placeholder="Example: Dhar, Indore, Mumbai, Delhi"
         )
 
     with col2:
@@ -271,9 +277,9 @@ with st.form("weather_search"):
         )
 
 
-# --------------------------------
-# 7. GET DATA WHEN USER SEARCHES
-# --------------------------------
+# ==========================================
+# 7. SEARCH AND FETCH WEATHER
+# ==========================================
 
 if search_button:
 
@@ -319,17 +325,17 @@ if search_button:
             )
 
 
-# --------------------------------
+# ==========================================
 # 8. DISPLAY ERRORS
-# --------------------------------
+# ==========================================
 
 if "weather_error" in st.session_state:
     st.error(st.session_state["weather_error"])
 
 
-# --------------------------------
+# ==========================================
 # 9. DISPLAY WEATHER DASHBOARD
-# --------------------------------
+# ==========================================
 
 if "weather_result" in st.session_state:
 
@@ -342,6 +348,7 @@ if "weather_result" in st.session_state:
 
     st.divider()
 
+    # Location name
     location_name = location.get("name", "Unknown")
     state_name = location.get("admin1", "")
     country_name = location.get("country", "")
@@ -360,6 +367,7 @@ if "weather_result" in st.session_state:
         "Local weather time: " + current["time"]
     )
 
+    # Current weather condition
     weather_code = current["weather_code"]
 
     description = get_weather_description(weather_code)
@@ -369,7 +377,9 @@ if "weather_result" in st.session_state:
         f"## {icon} {description}"
     )
 
+    # ======================================
     # CURRENT WEATHER METRICS
+    # ======================================
 
     st.subheader("Current Weather")
 
@@ -428,7 +438,9 @@ if "weather_result" in st.session_state:
 
     st.divider()
 
-    # HOURLY WEATHER
+    # ======================================
+    # NEXT 24 HOURS
+    # ======================================
 
     st.subheader("⏰ Next 24 Hours")
 
@@ -468,7 +480,9 @@ if "weather_result" in st.session_state:
 
     st.divider()
 
+    # ======================================
     # 7 DAY FORECAST
+    # ======================================
 
     st.subheader("📅 7-Day Weather Forecast")
 
@@ -510,6 +524,10 @@ if "weather_result" in st.session_state:
         hide_index=True
     )
 
+    # ======================================
+    # TEMPERATURE CHART
+    # ======================================
+
     st.subheader("📊 Temperature Forecast")
 
     temperature_chart = daily_df.set_index("Date")[
@@ -521,6 +539,10 @@ if "weather_result" in st.session_state:
 
     st.bar_chart(temperature_chart)
 
+    # ======================================
+    # RAINFALL CHART
+    # ======================================
+
     st.subheader("🌧️ Rainfall Forecast")
 
     rainfall_chart = daily_df.set_index("Date")[
@@ -531,6 +553,7 @@ if "weather_result" in st.session_state:
 
     st.divider()
 
+    # Data source
     st.caption(
         "Weather data provided by Open-Meteo. "
         "Weather information is model-based and may differ "
@@ -539,9 +562,9 @@ if "weather_result" in st.session_state:
     )
 
 
-# --------------------------------
+# ==========================================
 # 10. INITIAL SCREEN
-# --------------------------------
+# ==========================================
 
 else:
 
@@ -553,6 +576,7 @@ else:
         )
 
         st.write("")
+
         st.markdown("### Available weather information")
 
         c1, c2, c3 = st.columns(3)
