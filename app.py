@@ -92,9 +92,12 @@ def search_city(city):
 
     url = "https://geocoding-api.open-meteo.com/v1/search"
 
+    city_parts = [part.strip() for part in city.split(",")]
+    city_query = city_parts[0]
+
     params = {
-        "name": city,
-        "count": 5,
+        "name": city_query,
+        "count": 10,
         "language": "en",
         "format": "json"
     }
@@ -108,23 +111,32 @@ def search_city(city):
     response.raise_for_status()
 
     result = response.json()
-
     locations = result.get("results", [])
 
     if not locations:
-        raise ValueError(
-            "City not found. Please check the city name."
-        )
+        raise ValueError("City not found. Please check the city name.")
 
-    for location in locations:
-    if (
-        location.get("name", "").lower() == city.lower()
-        and location.get("admin1", "").lower() == "madhya pradesh"
-        and location.get("country", "").lower() == "india"
-    ):
-        return location
+    exact_matches = [
+        loc for loc in locations
+        if loc.get("name", "").casefold() == city_query.casefold()
+    ]
 
-raise ValueError("City not found. Please check the city name.")
+    candidates = exact_matches if exact_matches else locations
+
+    for part in city_parts[1:]:
+
+        matches = [
+            loc for loc in candidates
+            if part.casefold() in [
+                loc.get("admin1", "").casefold(),
+                loc.get("country", "").casefold()
+            ]
+        ]
+
+        if matches:
+            candidates = matches
+
+    return candidates[0]
 
 
 # --------------------------------
@@ -321,9 +333,7 @@ if "weather_result" in st.session_state:
     # Location information
 
     location_name = location.get("name", "Unknown")
-
     state_name = location.get("admin1", "")
-
     country_name = location.get("country", "")
 
     location_text = ", ".join(
@@ -345,7 +355,6 @@ if "weather_result" in st.session_state:
     weather_code = current["weather_code"]
 
     description = get_weather_description(weather_code)
-
     icon = get_weather_icon(weather_code)
 
     st.markdown(
@@ -428,8 +437,6 @@ if "weather_result" in st.session_state:
         "Rain Probability (%)": hourly["precipitation_probability"],
         "Wind Speed (km/h)": hourly["wind_speed_10m"]
     })
-
-    # Keep hours from the current local time onwards
 
     hourly_df = hourly_df[
         hourly_df["Time"] >= current["time"]
